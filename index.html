@@ -1,0 +1,239 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>SEALED TERMINAL // X-47</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <script>
+    (function () {
+      try {
+        var s = localStorage.getItem("kanier_wiki_font_scale_v1") || "lg";
+        document.documentElement.setAttribute("data-font-scale", s);
+      } catch (e) {
+        document.documentElement.setAttribute("data-font-scale", "lg");
+      }
+    })();
+  </script>
+  <style id="gate-style">
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100vh;
+      background: radial-gradient(ellipse 75% 55% at 50% 35%, #161032 0%, #05060d 70%);
+      color: #f1f5ff;
+      font-family: "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+    }
+    .gate-wrap {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .gate-card {
+      width: min(420px, 94vw);
+      padding: 34px 30px 28px;
+      border-radius: 18px;
+      background: rgba(13, 17, 34, 0.9);
+      border: 1px solid rgba(139, 92, 246, 0.42);
+      box-shadow: 0 24px 70px rgba(0,0,0,0.75), 0 0 40px rgba(139, 92, 246, 0.2);
+      text-align: center;
+      backdrop-filter: blur(12px);
+    }
+    .gate-sigil { margin: 0 auto 14px; display: block; animation: spinSlow 48s linear infinite; }
+    @keyframes spinSlow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .gate-code { font-family: monospace; font-size: 12px; letter-spacing: 0.16em; color: #c4b5fd; opacity: 0.85; }
+    .gate-title { margin: 8px 0 6px; font-size: 21px; font-weight: 700; letter-spacing: 0.04em; }
+    .gate-sub { margin: 0 0 22px; font-size: 13.5px; color: #94a3b8; line-height: 1.6; }
+    .gate-input {
+      width: 100%; padding: 13px 16px; border-radius: 10px;
+      border: 1px solid rgba(139, 92, 246, 0.36);
+      background: rgba(6, 8, 18, 0.9); color: #fff; font-size: 16px;
+      outline: none; text-align: center; letter-spacing: 0.08em;
+    }
+    .gate-input:focus { border-color: #a78bfa; box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25); }
+    .gate-remember {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      margin: 14px 0 18px; font-size: 13.5px; color: #cbd5e1; cursor: pointer; user-select: none;
+    }
+    .gate-btn {
+      width: 100%; padding: 13px 18px; border-radius: 10px; border: none;
+      background: linear-gradient(135deg, #8b5cf6, #3b82f6);
+      color: #fff; font-size: 15.5px; font-weight: 600; cursor: pointer;
+      letter-spacing: 0.04em; transition: filter 0.2s;
+    }
+    .gate-btn:hover { filter: brightness(1.12); }
+    .gate-btn:disabled { opacity: 0.55; cursor: wait; }
+    .gate-err { margin-top: 12px; font-size: 13.5px; color: #fb7185; min-height: 20px; }
+  </style>
+</head>
+<body>
+  <div class="gate-wrap" id="gate-wrap">
+    <form class="gate-card" id="gate-form">
+      <svg class="gate-sigil" width="76" height="76" viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r="52" fill="none" stroke="#8b5cf6" stroke-width="1.5" stroke-dasharray="5 4" />
+        <circle cx="60" cy="60" r="36" fill="none" stroke="#38bdf8" stroke-width="1.2" opacity="0.8" />
+        <polygon points="60,18 96,81 24,81" fill="none" stroke="#c4b5fd" stroke-width="1.5" />
+        <polygon points="60,102 96,39 24,39" fill="none" stroke="#7dd3fc" stroke-width="1.2" opacity="0.7" />
+        <circle cx="60" cy="60" r="6" fill="#e9d5ff" />
+      </svg>
+      <div class="gate-code">ORBITAL SEAL // AES-256-CBC</div>
+      <h1 class="gate-title">私人加密档案终端</h1>
+      <p class="gate-sub">内容经端到端加密保护，请输入访问密钥在本地浏览器解密载入</p>
+      <input type="password" id="gate-pwd" class="gate-input" placeholder="输入访问密钥…" autocomplete="current-password" required />
+      <label class="gate-remember">
+        <input type="checkbox" id="gate-rem" checked style="width:16px; height:16px; accent-color:#8b5cf6;" />
+        <span>在此设备记住解锁状态（30 天免输）</span>
+      </label>
+      <button type="submit" class="gate-btn" id="gate-btn">验证并解密档案</button>
+      <div class="gate-err" id="gate-err"></div>
+    </form>
+  </div>
+
+  <script>
+    (function () {
+      const SALT_B64 = "IpfuxniusmADLRelPKFX2Q==";
+      const KEY_CACHE = "ukarei_seal_rawkey_v1";
+      const EXP_CACHE = "ukarei_seal_exp_v1";
+
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("sw.js").catch(function () {});
+      }
+
+      function b64ToBytes(b64) {
+        const bin = atob(b64);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return arr;
+      }
+
+      function bytesToB64(bytes) {
+        let bin = "";
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin);
+      }
+
+      async function deriveAesKey(password) {
+        const enc = new TextEncoder();
+        const baseKey = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits", "deriveKey"]);
+        return crypto.subtle.deriveKey(
+          { name: "PBKDF2", salt: b64ToBytes(SALT_B64), iterations: 120000, hash: "SHA-256" },
+          baseKey,
+          { name: "AES-CBC", length: 256 },
+          true,
+          ["decrypt"]
+        );
+      }
+
+      async function decryptPayload(buf, cryptoKey) {
+        const bytes = new Uint8Array(buf);
+        const iv = bytes.slice(0, 16);
+        const cipher = bytes.slice(16);
+        return crypto.subtle.decrypt({ name: "AES-CBC", iv: iv }, cryptoKey, cipher);
+      }
+
+      async function unlockWithKey(cryptoKey) {
+        const res = await fetch("vault.bin");
+        if (!res.ok) throw new Error("无法加载加密档案包");
+        const encBuf = await res.arrayBuffer();
+        const plainBuf = await decryptPayload(encBuf, cryptoKey);
+        const jsonStr = new TextDecoder("utf-8").decode(plainBuf);
+        const bundle = JSON.parse(jsonStr);
+        if (bundle.magic !== "UKAREI_SEAL_V1") throw new Error("密钥不匹配");
+
+        // Inject CSS
+        const styleEl = document.createElement("style");
+        styleEl.textContent = bundle.css;
+        document.head.appendChild(styleEl);
+        const gs = document.getElementById("gate-style");
+        if (gs) gs.remove();
+
+        // Inject HTML Body
+        document.body.innerHTML = bundle.html;
+
+        // Add lazy-decrypt interceptor for encrypted mindmap PNGs
+        const imgMap = {
+          "assets/mindmap-aguia-eco.png": "m1.bin",
+          "assets/mindmap-aguia-pol.png": "m2.bin",
+          "assets/mindmap-banum-pol.png": "m3.bin"
+        };
+
+        // Execute JS modules in exact order
+        for (let i = 0; i < bundle.js.length; i++) {
+          let code = bundle.js[i];
+          const s = document.createElement("script");
+          s.textContent = code;
+          document.body.appendChild(s);
+        }
+
+        // Decrypt mindmaps in background into Blob URLs so zoom/lightbox works seamlessly
+        if (window.KANIEL_LORE && window.KANIEL_LORE.mindmaps) {
+          Promise.all(window.KANIEL_LORE.mindmaps.map(async function (m) {
+            const binFile = imgMap[m.file];
+            if (!binFile) return;
+            try {
+              const r = await fetch(binFile);
+              if (!r.ok) return;
+              const b = await r.arrayBuffer();
+              const decImg = await decryptPayload(b, cryptoKey);
+              const blobUrl = URL.createObjectURL(new Blob([decImg], { type: "image/png" }));
+              const oldPath = m.file;
+              m.file = blobUrl;
+              document.querySelectorAll('img[src="' + oldPath + '"]').forEach(function (img) {
+                img.src = blobUrl;
+              });
+            } catch (e) {}
+          }));
+        }
+      }
+
+      async function tryAutoUnlock() {
+        try {
+          const exp = parseInt(localStorage.getItem(EXP_CACHE) || "0", 10);
+          const rawB64 = localStorage.getItem(KEY_CACHE);
+          if (rawB64 && Date.now() < exp) {
+            const btn = document.getElementById("gate-btn");
+            btn.disabled = true;
+            btn.textContent = "正在自动解密档案…";
+            const key = await crypto.subtle.importKey("raw", b64ToBytes(rawB64), { name: "AES-CBC" }, false, ["decrypt"]);
+            await unlockWithKey(key);
+            return;
+          }
+        } catch (e) {
+          localStorage.removeItem(KEY_CACHE);
+          localStorage.removeItem(EXP_CACHE);
+          const btn = document.getElementById("gate-btn");
+          if (btn) { btn.disabled = false; btn.textContent = "验证并解密档案"; }
+        }
+      }
+
+      document.getElementById("gate-form").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const pwd = document.getElementById("gate-pwd").value;
+        const rem = document.getElementById("gate-rem").checked;
+        const btn = document.getElementById("gate-btn");
+        const err = document.getElementById("gate-err");
+        err.textContent = "";
+        btn.disabled = true;
+        btn.textContent = "正在解密验证…";
+        try {
+          const key = await deriveAesKey(pwd);
+          await unlockWithKey(key);
+          if (rem) {
+            const raw = new Uint8Array(await crypto.subtle.exportKey("raw", key));
+            localStorage.setItem(KEY_CACHE, bytesToB64(raw));
+            localStorage.setItem(EXP_CACHE, String(Date.now() + 30 * 24 * 3600 * 1000));
+          }
+        } catch (ex) {
+          err.textContent = "密钥错误，无法解封乌卡雷环档案";
+          btn.disabled = false;
+          btn.textContent = "验证并解密档案";
+        }
+      });
+
+      tryAutoUnlock();
+    })();
+  </script>
+</body>
+</html>
